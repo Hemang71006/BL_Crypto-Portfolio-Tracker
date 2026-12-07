@@ -1,4 +1,4 @@
-package com.example.cryptotracker.dto;
+package com.example.cryptotracker.dto.response;
 
 import java.time.LocalDateTime;
 

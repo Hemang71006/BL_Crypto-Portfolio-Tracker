@@ -12,9 +12,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.cryptotracker.dto.UserRegisterRequest;
-import com.example.cryptotracker.dto.UserResponse;
-import com.example.cryptotracker.dto.UserUpdateRequest;
+import com.example.cryptotracker.dto.request.UserRegisterRequest;
+import com.example.cryptotracker.dto.request.UserUpdateRequest;
+import com.example.cryptotracker.dto.response.UserResponse;
 import com.example.cryptotracker.service.UserService;
 
 import jakarta.validation.Valid;

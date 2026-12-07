@@ -1,4 +1,4 @@
-package com.example.cryptotracker.dto;
+package com.example.cryptotracker.dto.request;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

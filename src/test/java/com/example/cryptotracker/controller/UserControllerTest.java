@@ -21,9 +21,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.example.cryptotracker.dto.UserRegisterRequest;
-import com.example.cryptotracker.dto.UserResponse;
-import com.example.cryptotracker.dto.UserUpdateRequest;
+import com.example.cryptotracker.dto.request.UserRegisterRequest;
+import com.example.cryptotracker.dto.request.UserUpdateRequest;
+import com.example.cryptotracker.dto.response.UserResponse;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.service.UserService;
 import com.fasterxml.jackson.databind.ObjectMapper;

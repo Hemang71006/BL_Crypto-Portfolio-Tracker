@@ -20,13 +20,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import com.example.cryptotracker.dto.UserRegisterRequest;
-import com.example.cryptotracker.dto.UserResponse;
-import com.example.cryptotracker.dto.UserUpdateRequest;
+import com.example.cryptotracker.dto.request.UserRegisterRequest;
+import com.example.cryptotracker.dto.request.UserUpdateRequest;
+import com.example.cryptotracker.dto.response.UserResponse;
 import com.example.cryptotracker.exception.DuplicateResourceException;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.model.User;
 import com.example.cryptotracker.repository.UserRepository;
+import com.example.cryptotracker.service.impl.UserServiceImpl;
 
 /**
  * Project Name : Crypto Portfolio Tracker
@@ -49,7 +50,7 @@ class UserServiceTest {
     private PasswordEncoder passwordEncoder;
 
     @InjectMocks
-    private UserService userService;
+    private UserServiceImpl userService;
 
     /**
      * Verifies that registration hashes the password and returns a profile.
