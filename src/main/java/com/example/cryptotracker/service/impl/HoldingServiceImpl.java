@@ -6,7 +6,9 @@ import java.util.Locale;
 import org.springframework.stereotype.Service;
 
 import com.example.cryptotracker.dto.request.HoldingCreateRequest;
+import com.example.cryptotracker.dto.request.HoldingUpdateRequest;
 import com.example.cryptotracker.dto.response.HoldingResponse;
+import com.example.cryptotracker.exception.ForbiddenOperationException;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.model.Holding;
 import com.example.cryptotracker.repository.CoinRepository;
@@ -84,6 +86,62 @@ public class HoldingServiceImpl implements HoldingService {
         return holdingRepository.findByUserIdOrderByBuyDateDesc(userId).stream()
                 .map(this::mapToResponse)
                 .toList();
+    }
+
+    /**
+     * Updates a holding after verifying ownership and the referenced coin.
+     *
+     * @param userId    owner user id
+     * @param holdingId holding document id
+     * @param request   validated update request
+     * @return the updated holding
+     */
+    @Override
+    public HoldingResponse update(String userId, String holdingId, HoldingUpdateRequest request) {
+        requireUser(userId);
+        Holding holding = findOwnedHolding(userId, holdingId);
+
+        String coinId = normalizeCoinId(request.coinId());
+        requireCoin(coinId);
+
+        holding.setCoinId(coinId);
+        holding.setQuantity(request.quantity());
+        holding.setBuyPrice(request.buyPrice());
+        holding.setBuyDate(request.buyDate());
+
+        return mapToResponse(holdingRepository.save(holding));
+    }
+
+    /**
+     * Deletes a holding after verifying that the user owns it.
+     *
+     * @param userId    owner user id
+     * @param holdingId holding document id
+     */
+    @Override
+    public void delete(String userId, String holdingId) {
+        requireUser(userId);
+        holdingRepository.delete(findOwnedHolding(userId, holdingId));
+    }
+
+    /**
+     * Loads a holding and confirms it belongs to the requesting user.
+     *
+     * @param userId    owner user id
+     * @param holdingId holding document id
+     * @return the owned holding
+     */
+    private Holding findOwnedHolding(String userId, String holdingId) {
+        Holding holding = holdingRepository.findById(holdingId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Holding not found with id '" + holdingId + "'"));
+
+        if (!userId.equals(holding.getUserId())) {
+            throw new ForbiddenOperationException(
+                    "Holding '" + holdingId + "' does not belong to user '" + userId + "'");
+        }
+
+        return holding;
     }
 
     /**
