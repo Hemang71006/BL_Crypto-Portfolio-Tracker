@@ -78,6 +78,20 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles attempts to modify a resource owned by another user.
+     *
+     * @param exception the domain exception
+     * @param request   current HTTP request
+     * @return a 403 response with a descriptive message
+     */
+    @ExceptionHandler(ForbiddenOperationException.class)
+    public ResponseEntity<ErrorResponse> handleForbiddenOperation(
+            ForbiddenOperationException exception,
+            HttpServletRequest request) {
+        return buildResponse(HttpStatus.FORBIDDEN, exception.getMessage(), request, null);
+    }
+
+    /**
      * Handles bean-validation failures on request DTOs.
      *
      * @param exception the validation exception

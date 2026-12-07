@@ -5,8 +5,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,7 +24,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.example.cryptotracker.dto.request.HoldingCreateRequest;
+import com.example.cryptotracker.dto.request.HoldingUpdateRequest;
 import com.example.cryptotracker.dto.response.HoldingResponse;
+import com.example.cryptotracker.exception.ForbiddenOperationException;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.service.HoldingService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -138,6 +142,90 @@ class HoldingControllerTest {
                         .content(objectMapper.writeValueAsString(request("DOGE"))))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Coin not found with id 'DOGE'"));
+    }
+
+    /**
+     * Verifies successful update of a holding.
+     */
+    @Test
+    void updateReturnsUpdatedHolding() throws Exception {
+        when(holdingService.update(eq("u1"), eq("h1"), any(HoldingUpdateRequest.class)))
+                .thenReturn(new HoldingResponse(
+                        "h1", "u1", "ETH", new BigDecimal("2.5"), new BigDecimal("1800"),
+                        LocalDate.of(2026, 4, 1)));
+
+        mockMvc.perform(put("/users/u1/holdings/h1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateRequest())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coinId").value("ETH"))
+                .andExpect(jsonPath("$.quantity").value(2.5));
+    }
+
+    /**
+     * Verifies that an invalid update body is rejected.
+     */
+    @Test
+    void updateRejectsInvalidBody() throws Exception {
+        HoldingUpdateRequest invalid = new HoldingUpdateRequest(
+                "ETH", BigDecimal.ZERO, new BigDecimal("1800"), LocalDate.of(2026, 4, 1));
+
+        mockMvc.perform(put("/users/u1/holdings/h1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalid)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.quantity").exists());
+
+        verify(holdingService, never()).update(any(), any(), any());
+    }
+
+    /**
+     * Verifies the 403 response for another user's holding.
+     */
+    @Test
+    void updateReturnsForbiddenForForeignHolding() throws Exception {
+        when(holdingService.update(eq("u1"), eq("h1"), any(HoldingUpdateRequest.class)))
+                .thenThrow(new ForbiddenOperationException("Holding 'h1' does not belong to user 'u1'"));
+
+        mockMvc.perform(put("/users/u1/holdings/h1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateRequest())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Holding 'h1' does not belong to user 'u1'"));
+    }
+
+    /**
+     * Verifies that deletion returns 204.
+     */
+    @Test
+    void deleteReturnsNoContent() throws Exception {
+        mockMvc.perform(delete("/users/u1/holdings/h1"))
+                .andExpect(status().isNoContent());
+
+        verify(holdingService).delete("u1", "h1");
+    }
+
+    /**
+     * Verifies the 404 response for a missing holding.
+     */
+    @Test
+    void deleteReturnsNotFoundForMissingHolding() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceNotFoundException("Holding not found with id 'missing'"))
+                .when(holdingService).delete("u1", "missing");
+
+        mockMvc.perform(delete("/users/u1/holdings/missing"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Holding not found with id 'missing'"));
+    }
+
+    /**
+     * Builds a valid update request.
+     *
+     * @return update request
+     */
+    private HoldingUpdateRequest updateRequest() {
+        return new HoldingUpdateRequest(
+                "ETH", new BigDecimal("2.5"), new BigDecimal("1800"), LocalDate.of(2026, 4, 1));
     }
 
     /**

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,7 +19,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.example.cryptotracker.dto.request.HoldingCreateRequest;
+import com.example.cryptotracker.dto.request.HoldingUpdateRequest;
 import com.example.cryptotracker.dto.response.HoldingResponse;
+import com.example.cryptotracker.exception.ForbiddenOperationException;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.model.Holding;
 import com.example.cryptotracker.repository.CoinRepository;
@@ -153,6 +156,114 @@ class HoldingServiceTest {
         when(holdingRepository.findByUserIdOrderByBuyDateDesc("u1")).thenReturn(List.of());
 
         assertThat(holdingService.getByUserId("u1")).isEmpty();
+    }
+
+    /**
+     * Verifies that an owned holding can be updated.
+     */
+    @Test
+    void updateChangesPurchaseDetails() {
+        Holding stored = holding("h1", "u1", "BTC");
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(holdingRepository.findById("h1")).thenReturn(Optional.of(stored));
+        when(coinRepository.existsById("ETH")).thenReturn(true);
+        when(holdingRepository.save(any(Holding.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        HoldingResponse response = holdingService.update("u1", "h1",
+                new HoldingUpdateRequest(
+                        " eth ",
+                        new BigDecimal("2.5"),
+                        new BigDecimal("1800"),
+                        LocalDate.of(2026, 4, 1)));
+
+        assertThat(response.coinId()).isEqualTo("ETH");
+        assertThat(response.quantity()).isEqualByComparingTo("2.5");
+        assertThat(response.buyPrice()).isEqualByComparingTo("1800");
+        assertThat(response.buyDate()).isEqualTo(LocalDate.of(2026, 4, 1));
+    }
+
+    /**
+     * Verifies that updating a missing holding fails.
+     */
+    @Test
+    void updateRejectsMissingHolding() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(holdingRepository.findById("missing")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> holdingService.update("u1", "missing", updateRequest("BTC")))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("missing");
+    }
+
+    /**
+     * Verifies that a user cannot update another user's holding.
+     */
+    @Test
+    void updateRejectsForeignHolding() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(holdingRepository.findById("h1"))
+                .thenReturn(Optional.of(holding("h1", "u2", "BTC")));
+
+        assertThatThrownBy(() -> holdingService.update("u1", "h1", updateRequest("BTC")))
+                .isInstanceOf(ForbiddenOperationException.class)
+                .hasMessageContaining("u1");
+
+        verify(holdingRepository, never()).save(any(Holding.class));
+    }
+
+    /**
+     * Verifies that an update to an unknown coin is rejected.
+     */
+    @Test
+    void updateRejectsMissingCoin() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(holdingRepository.findById("h1"))
+                .thenReturn(Optional.of(holding("h1", "u1", "BTC")));
+        when(coinRepository.existsById("DOGE")).thenReturn(false);
+
+        assertThatThrownBy(() -> holdingService.update("u1", "h1", updateRequest("DOGE")))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("DOGE");
+    }
+
+    /**
+     * Verifies that an owned holding can be deleted.
+     */
+    @Test
+    void deleteRemovesOwnedHolding() {
+        Holding stored = holding("h1", "u1", "BTC");
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(holdingRepository.findById("h1")).thenReturn(Optional.of(stored));
+
+        holdingService.delete("u1", "h1");
+
+        verify(holdingRepository).delete(stored);
+    }
+
+    /**
+     * Verifies that a user cannot delete another user's holding.
+     */
+    @Test
+    void deleteRejectsForeignHolding() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(holdingRepository.findById("h1"))
+                .thenReturn(Optional.of(holding("h1", "u2", "BTC")));
+
+        assertThatThrownBy(() -> holdingService.delete("u1", "h1"))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        verify(holdingRepository, never()).delete(any(Holding.class));
+    }
+
+    /**
+     * Builds a valid holding update request.
+     *
+     * @param coinId coin symbol
+     * @return update request
+     */
+    private HoldingUpdateRequest updateRequest(String coinId) {
+        return new HoldingUpdateRequest(
+                coinId, new BigDecimal("0.5"), new BigDecimal("45000"), LocalDate.of(2026, 2, 1));
     }
 
     /**

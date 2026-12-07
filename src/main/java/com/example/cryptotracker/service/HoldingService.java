@@ -3,6 +3,7 @@ package com.example.cryptotracker.service;
 import java.util.List;
 
 import com.example.cryptotracker.dto.request.HoldingCreateRequest;
+import com.example.cryptotracker.dto.request.HoldingUpdateRequest;
 import com.example.cryptotracker.dto.response.HoldingResponse;
 
 /**
@@ -33,4 +34,22 @@ public interface HoldingService {
      * @return holdings ordered by newest purchase first
      */
     List<HoldingResponse> getByUserId(String userId);
+
+    /**
+     * Updates an existing holding owned by the given user.
+     *
+     * @param userId    owner user id
+     * @param holdingId holding document id
+     * @param request   validated update request
+     * @return the updated holding
+     */
+    HoldingResponse update(String userId, String holdingId, HoldingUpdateRequest request);
+
+    /**
+     * Deletes a holding owned by the given user.
+     *
+     * @param userId    owner user id
+     * @param holdingId holding document id
+     */
+    void delete(String userId, String holdingId);
 }

@@ -102,6 +102,20 @@ class GlobalExceptionHandlerTest {
     }
 
     /**
+     * Verifies that ownership violations become a 403 payload.
+     */
+    @Test
+    void forbiddenOperationMapsToForbidden() {
+        ResponseEntity<ErrorResponse> response = handler.handleForbiddenOperation(
+                new ForbiddenOperationException("Holding does not belong to this user"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(403);
+        assertThat(response.getBody().message()).isEqualTo("Holding does not belong to this user");
+    }
+
+    /**
      * Verifies that malformed request bodies become a 400 payload.
      */
     @Test
