@@ -2,6 +2,7 @@ package com.example.cryptotracker.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.example.cryptotracker.dto.request.PriceUpsertRequest;
+import com.example.cryptotracker.dto.response.PriceHistoryResponse;
 import com.example.cryptotracker.dto.response.PriceResponse;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.service.PriceService;
@@ -130,6 +132,93 @@ class PriceControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].coinId").value("ADA"))
                 .andExpect(jsonPath("$[1].coinId").value("BTC"));
+    }
+
+    /**
+     * Verifies that historical samples are returned for a coin.
+     */
+    @Test
+    void getHistoryReturnsSamples() throws Exception {
+        when(priceService.getHistory(eq("BTC"), isNull(), isNull()))
+                .thenReturn(List.of(historySample("BTC")));
+
+        mockMvc.perform(get("/coins/BTC/price/history"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].coinId").value("BTC"))
+                .andExpect(jsonPath("$[0].price").value(45500))
+                .andExpect(jsonPath("$[0].source").value("SEED"));
+    }
+
+    /**
+     * Verifies that optional date bounds are forwarded to the service.
+     */
+    @Test
+    void getHistoryPassesRangeParameters() throws Exception {
+        LocalDateTime from = LocalDateTime.of(2026, 1, 1, 0, 0);
+        LocalDateTime to = LocalDateTime.of(2026, 3, 1, 0, 0);
+        when(priceService.getHistory("BTC", from, to))
+                .thenReturn(List.of(historySample("BTC")));
+
+        mockMvc.perform(get("/coins/BTC/price/history")
+                        .param("from", "2026-01-01T00:00:00")
+                        .param("to", "2026-03-01T00:00:00"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].coinId").value("BTC"));
+    }
+
+    /**
+     * Verifies that a coin without history returns an empty list.
+     */
+    @Test
+    void getHistoryReturnsEmptyList() throws Exception {
+        when(priceService.getHistory(eq("ADA"), isNull(), isNull())).thenReturn(List.of());
+
+        mockMvc.perform(get("/coins/ADA/price/history"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    /**
+     * Verifies that an inverted range becomes a 400 response.
+     */
+    @Test
+    void getHistoryReturnsBadRequestForInvertedRange() throws Exception {
+        when(priceService.getHistory(eq("BTC"), any(), any()))
+                .thenThrow(new IllegalArgumentException("'from' must not be after 'to'"));
+
+        mockMvc.perform(get("/coins/BTC/price/history")
+                        .param("from", "2026-03-01T00:00:00")
+                        .param("to", "2026-01-01T00:00:00"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("'from' must not be after 'to'"));
+    }
+
+    /**
+     * Verifies that history for an unknown coin becomes a 404 response.
+     */
+    @Test
+    void getHistoryReturnsNotFoundForUnknownCoin() throws Exception {
+        when(priceService.getHistory(eq("DOGE"), isNull(), isNull()))
+                .thenThrow(new ResourceNotFoundException("Coin not found with id 'DOGE'"));
+
+        mockMvc.perform(get("/coins/DOGE/price/history"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Coin not found with id 'DOGE'"));
+    }
+
+    /**
+     * Builds a historical price response for tests.
+     *
+     * @param coinId coin symbol
+     * @return response DTO
+     */
+    private PriceHistoryResponse historySample(String coinId) {
+        return new PriceHistoryResponse(
+                coinId,
+                new BigDecimal("45500"),
+                "USD",
+                LocalDateTime.of(2026, 3, 1, 0, 0),
+                "SEED");
     }
 
     /**
