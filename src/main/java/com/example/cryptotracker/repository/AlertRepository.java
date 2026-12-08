@@ -33,4 +33,12 @@ public interface AlertRepository extends MongoRepository<Alert, String> {
      * @return active alerts
      */
     List<Alert> findByUserIdAndActiveTrue(String userId);
+
+    /**
+     * Counts the active alerts of a user without loading their documents.
+     *
+     * @param userId owner user id
+     * @return number of active alerts
+     */
+    long countByUserIdAndActiveTrue(String userId);
 }

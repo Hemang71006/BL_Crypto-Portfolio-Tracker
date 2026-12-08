@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -88,6 +89,26 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.CONFLICT,
                 "A record with the same unique value already exists",
+                request,
+                null);
+    }
+
+    /**
+     * Handles other database integrity violations that are not duplicate keys.
+     * This is a safety net so storage-level constraints still produce a stable
+     * 409 payload instead of leaking a server error.
+     *
+     * @param exception the database exception
+     * @param request   current HTTP request
+     * @return a 409 response without exposing database internals
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception,
+            HttpServletRequest request) {
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "The request violates a data integrity constraint",
                 request,
                 null);
     }

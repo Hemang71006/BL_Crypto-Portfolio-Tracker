@@ -40,4 +40,13 @@ public interface WatchlistService {
      * @return the updated watchlist
      */
     WatchlistResponse removeCoin(String userId, String coinId);
+
+    /**
+     * Counts the coins on a user's watchlist without creating a watchlist
+     * document when none exists yet.
+     *
+     * @param userId owner user id
+     * @return number of watchlisted coins
+     */
+    int countCoins(String userId);
 }

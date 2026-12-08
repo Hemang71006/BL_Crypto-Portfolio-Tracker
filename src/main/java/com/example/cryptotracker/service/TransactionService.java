@@ -60,4 +60,12 @@ public interface TransactionService {
      * @param transactionId transaction document id
      */
     void delete(String userId, String transactionId);
+
+    /**
+     * Counts a user's ledger entries without loading them.
+     *
+     * @param userId owner user id
+     * @return number of transactions
+     */
+    long countByUserId(String userId);
 }

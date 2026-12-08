@@ -61,4 +61,12 @@ public interface AlertService {
      * @return alerts that triggered during this evaluation
      */
     List<AlertResponse> evaluate(String userId);
+
+    /**
+     * Counts the active alerts of a user without loading the alert documents.
+     *
+     * @param userId owner user id
+     * @return number of active alerts
+     */
+    long countActiveByUserId(String userId);
 }

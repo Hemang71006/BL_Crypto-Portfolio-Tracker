@@ -84,6 +84,19 @@ class AlertRepositoryTest {
     }
 
     /**
+     * Verifies that only active alerts of the requested user are counted.
+     */
+    @Test
+    void countByUserIdAndActiveTrueCountsOnlyActiveAlertsOfUser() {
+        alertRepository.save(alert("u1", "BTC", "70000", "ABOVE", true));
+        alertRepository.save(alert("u1", "ETH", "2500", "BELOW", true));
+        alertRepository.save(alert("u1", "SOL", "200", "ABOVE", false));
+        alertRepository.save(alert("u2", "ADA", "1", "BELOW", true));
+
+        assertThat(alertRepository.countByUserIdAndActiveTrue("u1")).isEqualTo(2);
+    }
+
+    /**
      * Verifies deletion by id.
      */
     @Test
