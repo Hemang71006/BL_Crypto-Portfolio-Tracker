@@ -91,6 +91,20 @@ class TransactionRepositoryTest {
     }
 
     /**
+     * Verifies that only the requested user's entries are counted.
+     */
+    @Test
+    void countByUserIdCountsOnlyThatUsersEntries() {
+        transactionRepository.save(transaction("u1", "BTC", "BUY", "2026-01-01T10:00"));
+        transactionRepository.save(transaction("u1", "ETH", "SELL", "2026-04-01T10:00"));
+        transactionRepository.save(transaction("u2", "SOL", "BUY", "2026-04-01T10:00"));
+
+        assertThat(transactionRepository.countByUserId("u1")).isEqualTo(2);
+        assertThat(transactionRepository.countByUserId("u2")).isEqualTo(1);
+        assertThat(transactionRepository.countByUserId("missing")).isZero();
+    }
+
+    /**
      * Verifies deletion by id.
      */
     @Test

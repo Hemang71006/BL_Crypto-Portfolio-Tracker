@@ -41,11 +41,39 @@ class TransactionTest {
      */
     @Test
     void compoundIndexCoversUserAndTime() {
-        CompoundIndex index = Transaction.class.getAnnotation(CompoundIndex.class);
+        CompoundIndex index = compoundIndex("user_time_idx");
 
-        assertThat(index).isNotNull();
-        assertThat(index.name()).isEqualTo("user_time_idx");
         assertThat(index.def()).contains("userId").contains("transactedAt");
+    }
+
+    /**
+     * Verifies the compound user/coin/time index used by per-coin history
+     * reads.
+     */
+    @Test
+    void compoundIndexCoversUserCoinAndTime() {
+        CompoundIndex index = compoundIndex("user_coin_time_idx");
+
+        assertThat(index.def())
+                .contains("userId")
+                .contains("coinId")
+                .contains("transactedAt");
+    }
+
+    /**
+     * Finds a declared compound index by name.
+     *
+     * @param name index name
+     * @return matching compound index annotation
+     */
+    private CompoundIndex compoundIndex(String name) {
+        CompoundIndex[] indexes = Transaction.class.getAnnotationsByType(CompoundIndex.class);
+
+        assertThat(indexes).isNotEmpty();
+        return java.util.Arrays.stream(indexes)
+                .filter(index -> index.name().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing compound index " + name));
     }
 
     /**

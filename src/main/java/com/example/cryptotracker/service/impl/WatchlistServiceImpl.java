@@ -114,6 +114,21 @@ public class WatchlistServiceImpl implements WatchlistService {
     }
 
     /**
+     * Counts the coins on a user's watchlist without creating the watchlist
+     * document when it does not exist yet.
+     *
+     * @param userId owner user id
+     * @return number of watchlisted coins
+     */
+    @Override
+    public int countCoins(String userId) {
+        requireUser(userId);
+        return watchlistRepository.findByUserId(userId)
+                .map(watchlist -> watchlist.getCoinIds().size())
+                .orElse(0);
+    }
+
+    /**
      * Finds the watchlist or creates a new in-memory instance.
      *
      * @param userId owner user id

@@ -207,7 +207,7 @@ class AlertServiceTest {
         Alert stored = alert("a1", "u1", "70000", "ABOVE", true);
         when(userRepository.existsById("u1")).thenReturn(true);
         when(alertRepository.findByUserIdAndActiveTrue("u1")).thenReturn(List.of(stored));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc())
+        when(coinPriceRepository.findByCoinIdIn(List.of("BTC")))
                 .thenReturn(List.of(price("BTC", "71000")));
         when(alertRepository.save(any(Alert.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -226,7 +226,7 @@ class AlertServiceTest {
         Alert stored = alert("a1", "u1", "2500", "BELOW", true);
         when(userRepository.existsById("u1")).thenReturn(true);
         when(alertRepository.findByUserIdAndActiveTrue("u1")).thenReturn(List.of(stored));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc())
+        when(coinPriceRepository.findByCoinIdIn(List.of("BTC")))
                 .thenReturn(List.of(price("BTC", "2400")));
         when(alertRepository.save(any(Alert.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -241,7 +241,7 @@ class AlertServiceTest {
         Alert stored = alert("a1", "u1", "70000", "ABOVE", true);
         when(userRepository.existsById("u1")).thenReturn(true);
         when(alertRepository.findByUserIdAndActiveTrue("u1")).thenReturn(List.of(stored));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc())
+        when(coinPriceRepository.findByCoinIdIn(List.of("BTC")))
                 .thenReturn(List.of(price("BTC", "69000")));
 
         assertThat(alertService.evaluate("u1")).isEmpty();
@@ -256,7 +256,7 @@ class AlertServiceTest {
         Alert stored = alert("a1", "u1", "70000", "ABOVE", true);
         when(userRepository.existsById("u1")).thenReturn(true);
         when(alertRepository.findByUserIdAndActiveTrue("u1")).thenReturn(List.of(stored));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc()).thenReturn(List.of());
+        when(coinPriceRepository.findByCoinIdIn(List.of("BTC"))).thenReturn(List.of());
 
         assertThat(alertService.evaluate("u1")).isEmpty();
     }
@@ -270,6 +270,53 @@ class AlertServiceTest {
         when(alertRepository.findByUserIdAndActiveTrue("u1")).thenReturn(List.of());
 
         assertThat(alertService.evaluate("u1")).isEmpty();
+    }
+
+    /**
+     * Verifies that evaluation loads prices only for the coins that have
+     * active alerts instead of scanning the whole price collection.
+     */
+    @Test
+    void evaluateLoadsPricesOnlyForAlertCoins() {
+        Alert btc = alert("a1", "u1", "70000", "ABOVE", true);
+        Alert eth = new Alert("u1", "ETH", new BigDecimal("3000"), "BELOW");
+        eth.setId("a2");
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(alertRepository.findByUserIdAndActiveTrue("u1")).thenReturn(List.of(btc, eth));
+        when(coinPriceRepository.findByCoinIdIn(List.of("BTC", "ETH")))
+                .thenReturn(List.of(price("BTC", "71000"), price("ETH", "2900")));
+        when(alertRepository.save(any(Alert.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(alertService.evaluate("u1")).hasSize(2);
+
+        verify(coinPriceRepository).findByCoinIdIn(List.of("BTC", "ETH"));
+        verify(coinPriceRepository, never()).findAllByOrderByCoinIdAsc();
+    }
+
+    /**
+     * Verifies that active alerts are counted without loading each document.
+     */
+    @Test
+    void countActiveByUserIdReturnsRepositoryCount() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(alertRepository.countByUserIdAndActiveTrue("u1")).thenReturn(3L);
+
+        assertThat(alertService.countActiveByUserId("u1")).isEqualTo(3L);
+
+        verify(alertRepository).countByUserIdAndActiveTrue("u1");
+        verify(alertRepository, never()).findByUserId("u1");
+    }
+
+    /**
+     * Verifies that counting alerts for a missing user is rejected.
+     */
+    @Test
+    void countActiveByUserIdRejectsMissingUser() {
+        when(userRepository.existsById("missing")).thenReturn(false);
+
+        assertThatThrownBy(() -> alertService.countActiveByUserId("missing"))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("missing");
     }
 
     /**

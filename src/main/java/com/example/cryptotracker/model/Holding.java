@@ -5,6 +5,7 @@ import java.time.LocalDate;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
@@ -22,6 +23,7 @@ import org.springframework.data.mongodb.core.mapping.Field;
  */
 @Document(collection = "holdings")
 @CompoundIndex(name = "user_coin_idx", def = "{'userId': 1, 'coinId': 1}")
+@CompoundIndex(name = "user_buy_date_idx", def = "{'userId': 1, 'buyDate': -1}")
 public class Holding {
 
     @Id
@@ -30,6 +32,8 @@ public class Holding {
     @Field("userId")
     private String userId;
 
+    // Indexed for referential integrity checks when a coin is deleted.
+    @Indexed
     @Field("coinId")
     private String coinId;
 

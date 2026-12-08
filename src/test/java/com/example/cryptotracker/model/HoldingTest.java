@@ -40,11 +40,36 @@ class HoldingTest {
      */
     @Test
     void compoundIndexCoversUserAndCoin() {
-        CompoundIndex index = Holding.class.getAnnotation(CompoundIndex.class);
+        CompoundIndex index = compoundIndex("user_coin_idx");
 
-        assertThat(index).isNotNull();
-        assertThat(index.name()).isEqualTo("user_coin_idx");
         assertThat(index.def()).contains("userId").contains("coinId");
+    }
+
+    /**
+     * Verifies the compound user/buy-date index used by newest-first portfolio
+     * reads.
+     */
+    @Test
+    void compoundIndexCoversUserAndBuyDate() {
+        CompoundIndex index = compoundIndex("user_buy_date_idx");
+
+        assertThat(index.def()).contains("userId").contains("buyDate");
+    }
+
+    /**
+     * Finds a declared compound index by name.
+     *
+     * @param name index name
+     * @return matching compound index annotation
+     */
+    private CompoundIndex compoundIndex(String name) {
+        CompoundIndex[] indexes = Holding.class.getAnnotationsByType(CompoundIndex.class);
+
+        assertThat(indexes).isNotEmpty();
+        return java.util.Arrays.stream(indexes)
+                .filter(index -> index.name().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing compound index " + name));
     }
 
     /**

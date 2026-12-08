@@ -230,6 +230,32 @@ class TransactionServiceTest {
     }
 
     /**
+     * Verifies that a user's ledger is counted without loading documents.
+     */
+    @Test
+    void countByUserIdReturnsRepositoryCount() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(transactionRepository.countByUserId("u1")).thenReturn(4L);
+
+        assertThat(transactionService.countByUserId("u1")).isEqualTo(4L);
+
+        verify(transactionRepository).countByUserId("u1");
+        verify(transactionRepository, never()).findByUserIdOrderByTransactedAtDesc("u1");
+    }
+
+    /**
+     * Verifies that counting a missing user's ledger is rejected.
+     */
+    @Test
+    void countByUserIdRejectsMissingUser() {
+        when(userRepository.existsById("missing")).thenReturn(false);
+
+        assertThatThrownBy(() -> transactionService.countByUserId("missing"))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("missing");
+    }
+
+    /**
      * Builds a valid transaction request.
      *
      * @param coinId coin symbol

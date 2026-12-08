@@ -34,4 +34,12 @@ public interface TransactionRepository extends MongoRepository<Transaction, Stri
      * @return ledger entries
      */
     List<Transaction> findByUserIdAndCoinIdOrderByTransactedAtDesc(String userId, String coinId);
+
+    /**
+     * Counts a user's ledger entries without loading their documents.
+     *
+     * @param userId owner user id
+     * @return number of transactions
+     */
+    long countByUserId(String userId);
 }

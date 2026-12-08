@@ -148,12 +148,23 @@ public class AlertServiceImpl implements AlertService {
     public List<AlertResponse> evaluate(String userId) {
         requireUser(userId);
 
-        Map<String, BigDecimal> prices = coinPriceRepository.findAllByOrderByCoinIdAsc().stream()
+        List<Alert> activeAlerts = alertRepository.findByUserIdAndActiveTrue(userId);
+        if (activeAlerts.isEmpty()) {
+            return List.of();
+        }
+
+        // Fetch prices only for the coins that actually have active alerts.
+        List<String> coinIds = activeAlerts.stream()
+                .map(Alert::getCoinId)
+                .distinct()
+                .toList();
+
+        Map<String, BigDecimal> prices = coinPriceRepository.findByCoinIdIn(coinIds).stream()
                 .collect(Collectors.toMap(CoinPrice::getCoinId, CoinPrice::getPrice,
                         (first, second) -> second));
 
         List<AlertResponse> triggered = new ArrayList<>();
-        for (Alert alert : alertRepository.findByUserIdAndActiveTrue(userId)) {
+        for (Alert alert : activeAlerts) {
             BigDecimal price = prices.get(alert.getCoinId());
             if (price != null && matches(alert, price)) {
                 alert.setActive(false);
@@ -163,6 +174,18 @@ public class AlertServiceImpl implements AlertService {
         }
 
         return triggered;
+    }
+
+    /**
+     * Counts active alerts without materializing their documents.
+     *
+     * @param userId owner user id
+     * @return number of active alerts
+     */
+    @Override
+    public long countActiveByUserId(String userId) {
+        requireUser(userId);
+        return alertRepository.countByUserIdAndActiveTrue(userId);
     }
 
     /**

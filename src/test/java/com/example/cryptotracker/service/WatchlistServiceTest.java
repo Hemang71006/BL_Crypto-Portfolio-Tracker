@@ -181,6 +181,44 @@ class WatchlistServiceTest {
     }
 
     /**
+     * Verifies that counting an existing watchlist returns its coin count.
+     */
+    @Test
+    void countCoinsReturnsExistingListSize() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(watchlistRepository.findByUserId("u1"))
+                .thenReturn(Optional.of(watchlist("u1", List.of("BTC", "ETH"))));
+
+        assertThat(watchlistService.countCoins("u1")).isEqualTo(2);
+    }
+
+    /**
+     * Verifies that counting a missing watchlist returns zero without
+     * creating a new document.
+     */
+    @Test
+    void countCoinsReturnsZeroWhenWatchlistIsAbsent() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(watchlistRepository.findByUserId("u1")).thenReturn(Optional.empty());
+
+        assertThat(watchlistService.countCoins("u1")).isZero();
+
+        verify(watchlistRepository, never()).save(any(Watchlist.class));
+    }
+
+    /**
+     * Verifies that counting a missing user's watchlist is rejected.
+     */
+    @Test
+    void countCoinsRejectsMissingUser() {
+        when(userRepository.existsById("missing")).thenReturn(false);
+
+        assertThatThrownBy(() -> watchlistService.countCoins("missing"))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("missing");
+    }
+
+    /**
      * Builds a watchlist document.
      *
      * @param userId  owner user id

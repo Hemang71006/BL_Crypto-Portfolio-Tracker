@@ -31,6 +31,7 @@ public class Watchlist {
     private String userId;
 
     @Field("coinIds")
+    @Indexed
     private List<String> coinIds = new ArrayList<>();
 
     @Field("createdAt")

@@ -5,7 +5,6 @@ import java.util.Comparator;
 
 import org.springframework.stereotype.Service;
 
-import com.example.cryptotracker.dto.response.AlertResponse;
 import com.example.cryptotracker.dto.response.DashboardResponse;
 import com.example.cryptotracker.dto.response.PortfolioHoldingResponse;
 import com.example.cryptotracker.dto.response.PortfolioResponse;
@@ -62,11 +61,11 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     public DashboardResponse getDashboard(String userId) {
         PortfolioResponse portfolio = portfolioService.getPortfolio(userId);
-        int transactionCount = transactionService.getByUserId(userId).size();
-        int activeAlertCount = (int) alertService.getByUserId(userId).stream()
-                .filter(AlertResponse::active)
-                .count();
-        int watchlistCount = watchlistService.getWatchlist(userId).coinIds().size();
+
+        // Counts are computed inside MongoDB instead of loading every document.
+        int transactionCount = (int) transactionService.countByUserId(userId);
+        int activeAlertCount = (int) alertService.countActiveByUserId(userId);
+        int watchlistCount = watchlistService.countCoins(userId);
 
         String topPerformer = portfolio.holdings().stream()
                 .filter(PortfolioHoldingResponse::priceAvailable)

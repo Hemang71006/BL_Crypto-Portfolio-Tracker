@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
@@ -28,6 +29,9 @@ public class Alert {
     @Field("userId")
     private String userId;
 
+    // Indexed so alert lookups by coin and coin-delete integrity checks stay
+    // efficient as the alerts collection grows.
+    @Indexed
     @Field("coinId")
     private String coinId;
 

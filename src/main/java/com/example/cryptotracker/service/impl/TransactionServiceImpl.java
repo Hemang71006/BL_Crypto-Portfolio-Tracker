@@ -137,6 +137,18 @@ public class TransactionServiceImpl implements TransactionService {
     }
 
     /**
+     * Counts a user's ledger entries without loading them.
+     *
+     * @param userId owner user id
+     * @return number of transactions
+     */
+    @Override
+    public long countByUserId(String userId) {
+        requireUser(userId);
+        return transactionRepository.countByUserId(userId);
+    }
+
+    /**
      * Loads a transaction and confirms ownership.
      *
      * @param userId        owner user id
