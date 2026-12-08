@@ -1,5 +1,7 @@
 package com.example.cryptotracker.dto.request;
 
+import com.example.cryptotracker.validation.MaxUtf8Bytes;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -28,8 +30,10 @@ public record UserRegisterRequest(
         @Size(max = 254, message = "Email must not exceed 254 characters")
         String email,
 
-        // Passwords are bounded by BCrypt's 72-byte input limit.
+        // BCrypt reads at most 72 bytes, so the upper bound is measured in
+        // UTF-8 bytes while the minimum remains an eight-character rule.
         @NotBlank(message = "Password is required")
-        @Size(min = 8, max = 72, message = "Password must contain between 8 and 72 characters")
+        @Size(min = 8, message = "Password must contain at least 8 characters")
+        @MaxUtf8Bytes(value = 72, message = "Password must not exceed 72 UTF-8 bytes")
         String password) {
 }

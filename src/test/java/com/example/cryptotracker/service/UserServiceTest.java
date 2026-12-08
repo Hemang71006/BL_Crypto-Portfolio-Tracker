@@ -82,6 +82,27 @@ class UserServiceTest {
     }
 
     /**
+     * Verifies that a multibyte password within the 72-byte limit is hashed
+     * unchanged by the configured BCrypt encoder.
+     */
+    @Test
+    void registerHashesMultibytePasswordWithinByteLimit() {
+        String password = "é".repeat(36);
+
+        when(userRepository.existsByEmail("ravi@mail.com")).thenReturn(false);
+        when(passwordEncoder.encode(password)).thenReturn("bcrypt-hash");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            saved.setId("u1");
+            return saved;
+        });
+
+        userService.register(new UserRegisterRequest("Ravi", "ravi@mail.com", password));
+
+        verify(passwordEncoder).encode(password);
+    }
+
+    /**
      * Verifies that registration rejects an email that already exists.
      */
     @Test
