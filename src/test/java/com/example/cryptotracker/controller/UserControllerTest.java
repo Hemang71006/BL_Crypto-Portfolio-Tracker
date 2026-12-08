@@ -100,6 +100,38 @@ class UserControllerTest {
     }
 
     /**
+     * Verifies a multibyte password of exactly 72 UTF-8 bytes is accepted.
+     */
+    @Test
+    void registerAcceptsMultibytePasswordAtExactByteLimit() throws Exception {
+        when(userService.register(any(UserRegisterRequest.class)))
+                .thenReturn(response("u1", "Ravi", "ravi@mail.com"));
+
+        mockMvc.perform(post("/users/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new UserRegisterRequest("Ravi", "ravi@mail.com", "é".repeat(36)))))
+                .andExpect(status().isCreated());
+    }
+
+    /**
+     * Verifies a multibyte password above 72 UTF-8 bytes is rejected with a
+     * field-level error before the service is called.
+     */
+    @Test
+    void registerRejectsMultibytePasswordOverByteLimit() throws Exception {
+        mockMvc.perform(post("/users/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new UserRegisterRequest("Ravi", "ravi@mail.com", "é".repeat(37)))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.fieldErrors.password").exists());
+
+        verify(userService, never()).register(any(UserRegisterRequest.class));
+    }
+
+    /**
      * Verifies a profile can be fetched by id.
      */
     @Test

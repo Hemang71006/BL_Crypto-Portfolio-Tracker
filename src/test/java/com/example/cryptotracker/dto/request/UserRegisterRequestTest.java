@@ -104,14 +104,83 @@ class UserRegisterRequestTest {
     }
 
     /**
-     * Verifies that a password longer than BCrypt's limit is rejected.
+     * Verifies that an ASCII password of exactly 72 bytes is accepted.
      */
     @Test
-    void overlongPasswordIsRejected() {
+    void passwordAtExact72AsciiBytesIsAccepted() {
+        UserRegisterRequest request =
+                new UserRegisterRequest("Ravi", "ravi@mail.com", "a".repeat(72));
+
+        assertThat(validator.validate(request)).isEmpty();
+    }
+
+    /**
+     * Verifies that an ASCII password of 73 bytes is rejected.
+     */
+    @Test
+    void passwordOver72AsciiBytesIsRejected() {
         UserRegisterRequest request =
                 new UserRegisterRequest("Ravi", "ravi@mail.com", "a".repeat(73));
 
         assertThat(violationPaths(request)).contains("password");
+    }
+
+    /**
+     * Verifies that 36 two-byte characters (exactly 72 bytes) are accepted.
+     */
+    @Test
+    void multibytePasswordAtExact72BytesIsAccepted() {
+        UserRegisterRequest request =
+                new UserRegisterRequest("Ravi", "ravi@mail.com", "é".repeat(36));
+
+        assertThat(validator.validate(request)).isEmpty();
+    }
+
+    /**
+     * Verifies that 37 two-byte characters (74 bytes) are rejected even though
+     * the password is well under 72 Java characters.
+     */
+    @Test
+    void multibytePasswordOver72BytesIsRejected() {
+        UserRegisterRequest request =
+                new UserRegisterRequest("Ravi", "ravi@mail.com", "é".repeat(37));
+
+        assertThat(violationPaths(request)).contains("password");
+    }
+
+    /**
+     * Verifies that a password below 72 characters but above 72 UTF-8 bytes is
+     * rejected, which the old character-based limit failed to catch.
+     */
+    @Test
+    void multibytePasswordUnder72CharactersButOver72BytesIsRejected() {
+        UserRegisterRequest request =
+                new UserRegisterRequest("Ravi", "ravi@mail.com", "é".repeat(40));
+
+        assertThat(violationPaths(request)).contains("password");
+    }
+
+    /**
+     * Verifies that four-byte supplementary characters are measured correctly.
+     * Nineteen emoji occupy 76 UTF-8 bytes and must be rejected.
+     */
+    @Test
+    void supplementaryCharacterPasswordOver72BytesIsRejected() {
+        UserRegisterRequest request =
+                new UserRegisterRequest("Ravi", "ravi@mail.com", "😀".repeat(19));
+
+        assertThat(violationPaths(request)).contains("password");
+    }
+
+    /**
+     * Verifies that eighteen four-byte emoji (exactly 72 bytes) are accepted.
+     */
+    @Test
+    void supplementaryCharacterPasswordAtExact72BytesIsAccepted() {
+        UserRegisterRequest request =
+                new UserRegisterRequest("Ravi", "ravi@mail.com", "😀".repeat(18));
+
+        assertThat(validator.validate(request)).isEmpty();
     }
 
     /**
