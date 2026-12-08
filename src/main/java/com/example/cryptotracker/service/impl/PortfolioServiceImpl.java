@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
 import org.springframework.stereotype.Service;
 
@@ -14,10 +13,10 @@ import com.example.cryptotracker.dto.response.PortfolioHoldingResponse;
 import com.example.cryptotracker.dto.response.PortfolioResponse;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.model.CoinPrice;
-import com.example.cryptotracker.model.Holding;
 import com.example.cryptotracker.repository.CoinPriceRepository;
 import com.example.cryptotracker.repository.HoldingRepository;
 import com.example.cryptotracker.repository.UserRepository;
+import com.example.cryptotracker.repository.projection.PortfolioPositionAggregate;
 import com.example.cryptotracker.service.PortfolioService;
 
 /**
@@ -68,35 +67,29 @@ public class PortfolioServiceImpl implements PortfolioService {
     public PortfolioResponse getPortfolio(String userId) {
         requireUser(userId);
 
-        List<Holding> holdings = holdingRepository.findByUserId(userId);
-        Map<String, BigDecimal> prices = latestPrices();
-
-        Map<String, AggregatedPosition> positions = new TreeMap<>();
-        for (Holding holding : holdings) {
-            positions.merge(
-                    holding.getCoinId(),
-                    AggregatedPosition.from(holding),
-                    AggregatedPosition::combine);
-        }
+        // Grouping and summing happen inside MongoDB, not in the Java layer.
+        List<PortfolioPositionAggregate> positions =
+                holdingRepository.aggregatePositionsByUserId(userId);
+        Map<String, BigDecimal> prices = latestPrices(positions);
 
         List<PortfolioHoldingResponse> responses = new ArrayList<>();
         BigDecimal totalInvested = BigDecimal.ZERO;
         BigDecimal currentValue = BigDecimal.ZERO;
 
-        for (AggregatedPosition position : positions.values()) {
-            BigDecimal marketPrice = prices.get(position.coinId());
+        for (PortfolioPositionAggregate position : positions) {
+            BigDecimal marketPrice = prices.get(position.getCoinId());
             boolean priceAvailable = marketPrice != null;
-            BigDecimal invested = position.invested();
+            BigDecimal invested = position.getInvested();
             BigDecimal value = priceAvailable
-                    ? position.quantity().multiply(marketPrice)
+                    ? position.getQuantity().multiply(marketPrice)
                     : invested;
 
             invested = invested.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
             value = value.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
 
             responses.add(new PortfolioHoldingResponse(
-                    position.coinId(),
-                    position.quantity(),
+                    position.getCoinId(),
+                    position.getQuantity(),
                     invested,
                     value,
                     value.subtract(invested),
@@ -122,13 +115,23 @@ public class PortfolioServiceImpl implements PortfolioService {
     }
 
     /**
-     * Loads the latest price for every coin into a lookup map.
+     * Loads prices only for the coins present in the aggregated portfolio.
      *
+     * @param positions aggregated positions for the user
      * @return coin symbol to market price
      */
-    private Map<String, BigDecimal> latestPrices() {
+    private Map<String, BigDecimal> latestPrices(List<PortfolioPositionAggregate> positions) {
         Map<String, BigDecimal> prices = new LinkedHashMap<>();
-        for (CoinPrice price : coinPriceRepository.findAllByOrderByCoinIdAsc()) {
+
+        if (positions.isEmpty()) {
+            return prices;
+        }
+
+        List<String> coinIds = positions.stream()
+                .map(PortfolioPositionAggregate::getCoinId)
+                .toList();
+
+        for (CoinPrice price : coinPriceRepository.findByCoinIdIn(coinIds)) {
             prices.put(price.getCoinId(), price.getPrice());
         }
         return prices;
@@ -145,39 +148,4 @@ public class PortfolioServiceImpl implements PortfolioService {
         }
     }
 
-    /**
-     * Mutable accumulator for combining multiple purchases of the same coin.
-     *
-     * @param coinId   coin symbol
-     * @param quantity total quantity
-     * @param invested total invested amount
-     */
-    private record AggregatedPosition(String coinId, BigDecimal quantity, BigDecimal invested) {
-
-        /**
-         * Creates the first position from a holding.
-         *
-         * @param holding persisted holding
-         * @return aggregated position
-         */
-        static AggregatedPosition from(Holding holding) {
-            return new AggregatedPosition(
-                    holding.getCoinId(),
-                    holding.getQuantity(),
-                    holding.getQuantity().multiply(holding.getBuyPrice()));
-        }
-
-        /**
-         * Combines two positions for the same coin.
-         *
-         * @param other position to add
-         * @return combined position
-         */
-        AggregatedPosition combine(AggregatedPosition other) {
-            return new AggregatedPosition(
-                    coinId,
-                    quantity.add(other.quantity),
-                    invested.add(other.invested));
-        }
-    }
 }

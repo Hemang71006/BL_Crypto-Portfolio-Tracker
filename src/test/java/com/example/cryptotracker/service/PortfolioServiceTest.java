@@ -2,10 +2,11 @@ package com.example.cryptotracker.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -18,10 +19,10 @@ import com.example.cryptotracker.dto.response.PortfolioHoldingResponse;
 import com.example.cryptotracker.dto.response.PortfolioResponse;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.model.CoinPrice;
-import com.example.cryptotracker.model.Holding;
 import com.example.cryptotracker.repository.CoinPriceRepository;
 import com.example.cryptotracker.repository.HoldingRepository;
 import com.example.cryptotracker.repository.UserRepository;
+import com.example.cryptotracker.repository.projection.PortfolioPositionAggregate;
 import com.example.cryptotracker.service.impl.PortfolioServiceImpl;
 
 /**
@@ -31,9 +32,10 @@ import com.example.cryptotracker.service.impl.PortfolioServiceImpl;
  * Date         : 07-12-2026
  *
  * Description:
- * Unit tests for PortfolioServiceImpl. They verify position aggregation,
- * market-price valuation, profit/loss percentages, missing-price fallback and
- * empty portfolios.
+ * Unit tests for PortfolioServiceImpl. They verify valuation of the positions
+ * already aggregated by MongoDB, market-price valuation, profit/loss
+ * percentages, missing-price fallback, targeted price loading and empty
+ * portfolios.
  */
 @ExtendWith(MockitoExtension.class)
 class PortfolioServiceTest {
@@ -51,14 +53,14 @@ class PortfolioServiceTest {
     private PortfolioServiceImpl portfolioService;
 
     /**
-     * Verifies valuation of a single priced holding.
+     * Verifies valuation of a single priced position.
      */
     @Test
-    void valuesSingleHoldingUsingMarketPrice() {
+    void valuesSinglePositionUsingMarketPrice() {
         when(userRepository.existsById("u1")).thenReturn(true);
-        when(holdingRepository.findByUserId("u1"))
-                .thenReturn(List.of(holding("BTC", "0.5", "45000")));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc())
+        when(holdingRepository.aggregatePositionsByUserId("u1"))
+                .thenReturn(List.of(position("BTC", "0.5", "22500")));
+        when(coinPriceRepository.findByCoinIdIn(List.of("BTC")))
                 .thenReturn(List.of(price("BTC", "65000")));
 
         PortfolioResponse response = portfolioService.getPortfolio("u1");
@@ -71,15 +73,14 @@ class PortfolioServiceTest {
     }
 
     /**
-     * Verifies that multiple purchases of one coin are aggregated.
+     * Verifies that the database-aggregated quantity and investment are used.
      */
     @Test
-    void aggregatesMultiplePurchasesOfSameCoin() {
+    void usesAggregatedQuantityAndInvestmentForSameCoin() {
         when(userRepository.existsById("u1")).thenReturn(true);
-        when(holdingRepository.findByUserId("u1")).thenReturn(List.of(
-                holding("BTC", "1", "100"),
-                holding("BTC", "2", "200")));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc())
+        when(holdingRepository.aggregatePositionsByUserId("u1"))
+                .thenReturn(List.of(position("BTC", "3", "500")));
+        when(coinPriceRepository.findByCoinIdIn(List.of("BTC")))
                 .thenReturn(List.of(price("BTC", "150")));
 
         PortfolioResponse response = portfolioService.getPortfolio("u1");
@@ -98,9 +99,9 @@ class PortfolioServiceTest {
     @Test
     void fallsBackToInvestedAmountWhenPriceIsMissing() {
         when(userRepository.existsById("u1")).thenReturn(true);
-        when(holdingRepository.findByUserId("u1"))
-                .thenReturn(List.of(holding("DOGE", "10", "1")));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc()).thenReturn(List.of());
+        when(holdingRepository.aggregatePositionsByUserId("u1"))
+                .thenReturn(List.of(position("DOGE", "10", "10")));
+        when(coinPriceRepository.findByCoinIdIn(List.of("DOGE"))).thenReturn(List.of());
 
         PortfolioResponse response = portfolioService.getPortfolio("u1");
 
@@ -117,9 +118,9 @@ class PortfolioServiceTest {
     @Test
     void reportsNegativePercentageWhenPositionLosesValue() {
         when(userRepository.existsById("u1")).thenReturn(true);
-        when(holdingRepository.findByUserId("u1"))
-                .thenReturn(List.of(holding("BTC", "1", "100")));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc())
+        when(holdingRepository.aggregatePositionsByUserId("u1"))
+                .thenReturn(List.of(position("BTC", "1", "100")));
+        when(coinPriceRepository.findByCoinIdIn(List.of("BTC")))
                 .thenReturn(List.of(price("BTC", "80")));
 
         PortfolioResponse response = portfolioService.getPortfolio("u1");
@@ -134,10 +135,10 @@ class PortfolioServiceTest {
     @Test
     void combinesMultipleCoinsInSymbolOrder() {
         when(userRepository.existsById("u1")).thenReturn(true);
-        when(holdingRepository.findByUserId("u1")).thenReturn(List.of(
-                holding("BTC", "0.1", "40000"),
-                holding("ADA", "10", "0.5")));
-        when(coinPriceRepository.findAllByOrderByCoinIdAsc()).thenReturn(List.of(
+        when(holdingRepository.aggregatePositionsByUserId("u1")).thenReturn(List.of(
+                position("ADA", "10", "5"),
+                position("BTC", "0.1", "4000")));
+        when(coinPriceRepository.findByCoinIdIn(List.of("ADA", "BTC"))).thenReturn(List.of(
                 price("ADA", "1"),
                 price("BTC", "65000")));
 
@@ -156,7 +157,7 @@ class PortfolioServiceTest {
     @Test
     void emptyPortfolioReturnsZeroTotals() {
         when(userRepository.existsById("u1")).thenReturn(true);
-        when(holdingRepository.findByUserId("u1")).thenReturn(List.of());
+        when(holdingRepository.aggregatePositionsByUserId("u1")).thenReturn(List.of());
 
         PortfolioResponse response = portfolioService.getPortfolio("u1");
 
@@ -164,6 +165,36 @@ class PortfolioServiceTest {
         assertThat(response.totalInvested()).isEqualByComparingTo("0");
         assertThat(response.currentValue()).isEqualByComparingTo("0");
         assertThat(response.profitLossPercentage()).isEqualByComparingTo("0.00");
+    }
+
+    /**
+     * Verifies that an empty portfolio does not trigger a price query.
+     */
+    @Test
+    void emptyPortfolioDoesNotQueryPrices() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(holdingRepository.aggregatePositionsByUserId("u1")).thenReturn(List.of());
+
+        portfolioService.getPortfolio("u1");
+
+        verify(coinPriceRepository, never()).findByCoinIdIn(org.mockito.ArgumentMatchers.anyList());
+    }
+
+    /**
+     * Verifies that only the coins held by the user are queried for prices.
+     */
+    @Test
+    void loadsPricesOnlyForPortfolioCoins() {
+        when(userRepository.existsById("u1")).thenReturn(true);
+        when(holdingRepository.aggregatePositionsByUserId("u1"))
+                .thenReturn(List.of(position("SOL", "5", "400")));
+        when(coinPriceRepository.findByCoinIdIn(List.of("SOL")))
+                .thenReturn(List.of(price("SOL", "120")));
+
+        portfolioService.getPortfolio("u1");
+
+        verify(coinPriceRepository).findByCoinIdIn(List.of("SOL"));
+        verify(coinPriceRepository, never()).findAllByOrderByCoinIdAsc();
     }
 
     /**
@@ -179,17 +210,19 @@ class PortfolioServiceTest {
     }
 
     /**
-     * Builds a holding for tests.
+     * Builds an aggregated position for tests.
      *
      * @param coinId   coin symbol
-     * @param quantity quantity
-     * @param buyPrice buy price
-     * @return holding document
+     * @param quantity summed quantity
+     * @param invested summed invested amount
+     * @return aggregate projection
      */
-    private Holding holding(String coinId, String quantity, String buyPrice) {
-        return new Holding(
-                "u1", coinId, new BigDecimal(quantity), new BigDecimal(buyPrice),
-                LocalDate.of(2026, 2, 1));
+    private PortfolioPositionAggregate position(String coinId, String quantity, String invested) {
+        PortfolioPositionAggregate position = new PortfolioPositionAggregate();
+        position.setCoinId(coinId);
+        position.setQuantity(new BigDecimal(quantity));
+        position.setInvested(new BigDecimal(invested));
+        return position;
     }
 
     /**

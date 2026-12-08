@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.data.mongo.DataMongoTest;
 
 import com.example.cryptotracker.model.Holding;
+import com.example.cryptotracker.repository.projection.PortfolioPositionAggregate;
 
 /**
  * Project Name : Crypto Portfolio Tracker
@@ -103,6 +104,81 @@ class HoldingRepositoryTest {
     }
 
     /**
+     * Verifies that the aggregation sums quantity and investment per coin.
+     */
+    @Test
+    void aggregatePositionsGroupsMultiplePurchasesOfSameCoin() {
+        holdingRepository.save(holding("u1", "BTC", "1", "100", LocalDate.of(2026, 1, 1)));
+        holdingRepository.save(holding("u1", "BTC", "2", "200", LocalDate.of(2026, 2, 1)));
+
+        List<PortfolioPositionAggregate> positions =
+                holdingRepository.aggregatePositionsByUserId("u1");
+
+        assertThat(positions).hasSize(1);
+        assertThat(positions.get(0).getCoinId()).isEqualTo("BTC");
+        assertThat(positions.get(0).getQuantity()).isEqualByComparingTo("3");
+        assertThat(positions.get(0).getInvested()).isEqualByComparingTo("500");
+    }
+
+    /**
+     * Verifies that different coins remain separate aggregation groups.
+     */
+    @Test
+    void aggregatePositionsReturnsOneGroupPerCoin() {
+        holdingRepository.save(holding("u1", "BTC", "0.5", "45000", LocalDate.of(2026, 1, 1)));
+        holdingRepository.save(holding("u1", "ETH", "1", "1800", LocalDate.of(2026, 1, 2)));
+
+        List<PortfolioPositionAggregate> positions =
+                holdingRepository.aggregatePositionsByUserId("u1");
+
+        assertThat(positions).hasSize(2);
+        assertThat(positions).extracting(PortfolioPositionAggregate::getCoinId)
+                .containsExactly("BTC", "ETH");
+    }
+
+    /**
+     * Verifies that the match stage excludes other users before grouping.
+     */
+    @Test
+    void aggregatePositionsFiltersByUserId() {
+        holdingRepository.save(holding("u1", "BTC", "1", "100", LocalDate.of(2026, 1, 1)));
+        holdingRepository.save(holding("u2", "BTC", "5", "100", LocalDate.of(2026, 1, 1)));
+        holdingRepository.save(holding("u2", "ETH", "2", "50", LocalDate.of(2026, 1, 1)));
+
+        List<PortfolioPositionAggregate> positions =
+                holdingRepository.aggregatePositionsByUserId("u1");
+
+        assertThat(positions).hasSize(1);
+        assertThat(positions.get(0).getQuantity()).isEqualByComparingTo("1");
+    }
+
+    /**
+     * Verifies that a user without holdings returns an empty projection.
+     */
+    @Test
+    void aggregatePositionsReturnsEmptyForUnknownUser() {
+        holdingRepository.save(holding("u1", "BTC", "1", "100", LocalDate.of(2026, 1, 1)));
+
+        assertThat(holdingRepository.aggregatePositionsByUserId("missing")).isEmpty();
+    }
+
+    /**
+     * Verifies that the project stage orders results by coin symbol.
+     */
+    @Test
+    void aggregatePositionsOrdersByCoinId() {
+        holdingRepository.save(holding("u1", "SOL", "2", "100", LocalDate.of(2026, 1, 1)));
+        holdingRepository.save(holding("u1", "ADA", "10", "0.5", LocalDate.of(2026, 1, 1)));
+        holdingRepository.save(holding("u1", "BTC", "0.1", "40000", LocalDate.of(2026, 1, 1)));
+
+        List<PortfolioPositionAggregate> positions =
+                holdingRepository.aggregatePositionsByUserId("u1");
+
+        assertThat(positions).extracting(PortfolioPositionAggregate::getCoinId)
+                .containsExactly("ADA", "BTC", "SOL");
+    }
+
+    /**
      * Builds a holding for repository tests.
      *
      * @param userId   user id
@@ -118,3 +194,5 @@ class HoldingRepositoryTest {
                 userId, coinId, new BigDecimal(quantity), new BigDecimal(buyPrice), buyDate);
     }
 }
+
+

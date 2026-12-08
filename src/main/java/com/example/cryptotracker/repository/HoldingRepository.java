@@ -2,9 +2,11 @@ package com.example.cryptotracker.repository;
 
 import java.util.List;
 
+import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
 import com.example.cryptotracker.model.Holding;
+import com.example.cryptotracker.repository.projection.PortfolioPositionAggregate;
 
 /**
  * Project Name : Crypto Portfolio Tracker
@@ -34,4 +36,23 @@ public interface HoldingRepository extends MongoRepository<Holding, String> {
      * @return sorted holdings
      */
     List<Holding> findByUserIdOrderByBuyDateDesc(String userId);
+
+    /**
+     * Groups a user's holdings by coin inside MongoDB. The database performs
+     * the matching, grouping and sum operations so the service no longer loads
+     * every raw holding into memory for aggregation.
+     *
+     * @param userId owner user id
+     * @return one summed position per coin ordered by symbol
+     */
+    @Aggregation(pipeline = {
+            "{ $match: { userId: ?0 } }",
+            "{ $group: { _id: '$coinId',"
+                    + " quantity: { $sum: { $toDecimal: '$quantity' } },"
+                    + " invested: { $sum: { $multiply: ["
+                    + "{ $toDecimal: '$quantity' }, { $toDecimal: '$buyPrice' }] } } } }",
+            "{ $project: { _id: 0, coinId: '$_id', quantity: 1, invested: 1 } }",
+            "{ $sort: { coinId: 1 } }"
+    })
+    List<PortfolioPositionAggregate> aggregatePositionsByUserId(String userId);
 }

@@ -1,5 +1,6 @@
 package com.example.cryptotracker.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -41,4 +42,13 @@ public interface CoinPriceRepository extends MongoRepository<CoinPrice, String> 
      * @return sorted price list
      */
     List<CoinPrice> findAllByOrderByCoinIdAsc();
+
+    /**
+     * Loads prices only for the supplied coin symbols, avoiding a full
+     * collection scan when valuing a single portfolio.
+     *
+     * @param coinIds coin symbols held by the user
+     * @return matching price documents
+     */
+    List<CoinPrice> findByCoinIdIn(Collection<String> coinIds);
 }
