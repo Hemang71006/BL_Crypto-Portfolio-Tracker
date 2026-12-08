@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.example.cryptotracker.dto.request.CoinCreateRequest;
 import com.example.cryptotracker.dto.request.CoinUpdateRequest;
 import com.example.cryptotracker.dto.response.CoinResponse;
+import com.example.cryptotracker.exception.ResourceInUseException;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.service.CoinService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -146,6 +147,36 @@ class CoinControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(coinService).delete("ADA");
+    }
+
+    /**
+     * Verifies that deleting a referenced coin returns the standardized 409
+     * conflict response instead of silently removing it.
+     */
+    @Test
+    void deleteReturnsConflictWhenCoinIsReferenced() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceInUseException(
+                "Coin 'BTC' cannot be deleted because it is referenced by holdings"))
+                .when(coinService).delete("BTC");
+
+        mockMvc.perform(delete("/coins/BTC"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value(
+                        "Coin 'BTC' cannot be deleted because it is referenced by holdings"));
+    }
+
+    /**
+     * Verifies that deleting a missing coin returns 404.
+     */
+    @Test
+    void deleteReturnsNotFoundForMissingCoin() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceNotFoundException("Coin not found with id 'XRP'"))
+                .when(coinService).delete("XRP");
+
+        mockMvc.perform(delete("/coins/XRP"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Coin not found with id 'XRP'"));
     }
 
     /**

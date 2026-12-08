@@ -64,6 +64,20 @@ class GlobalExceptionHandlerTest {
     }
 
     /**
+     * Verifies that a resource blocked by dependent records becomes a 409.
+     */
+    @Test
+    void resourceInUseMapsToConflict() {
+        ResponseEntity<ErrorResponse> response = handler.handleResourceInUse(
+                new ResourceInUseException("Coin 'BTC' is referenced by holdings"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(409);
+        assertThat(response.getBody().message()).contains("BTC").contains("holdings");
+    }
+
+    /**
      * Verifies that a MongoDB duplicate-key error hides database details.
      */
     @Test

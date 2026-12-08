@@ -1,15 +1,20 @@
 package com.example.cryptotracker.service.impl;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 
 import com.example.cryptotracker.dto.request.CoinCreateRequest;
 import com.example.cryptotracker.dto.request.CoinUpdateRequest;
 import com.example.cryptotracker.dto.response.CoinResponse;
 import com.example.cryptotracker.exception.DuplicateResourceException;
+import com.example.cryptotracker.exception.ResourceInUseException;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.model.Coin;
 import com.example.cryptotracker.repository.CoinRepository;
@@ -29,15 +34,27 @@ import com.example.cryptotracker.service.CoinService;
 @Service
 public class CoinServiceImpl implements CoinService {
 
+    // Collections that may hold a reference to a coin symbol. The names match
+    // the MongoDB collection names used by the corresponding document models.
+    private static final String HOLDINGS_COLLECTION = "holdings";
+    private static final String PRICES_COLLECTION = "prices";
+    private static final String PRICE_HISTORY_COLLECTION = "price_history";
+    private static final String ALERTS_COLLECTION = "alerts";
+    private static final String TRANSACTIONS_COLLECTION = "transactions";
+    private static final String WATCHLISTS_COLLECTION = "watchlists";
+
     private final CoinRepository coinRepository;
+    private final MongoTemplate mongoTemplate;
 
     /**
-     * Creates the service with its repository dependency.
+     * Creates the service with its repository and query dependencies.
      *
      * @param coinRepository MongoDB coin repository
+     * @param mongoTemplate  template used for cross-collection reference checks
      */
-    public CoinServiceImpl(CoinRepository coinRepository) {
+    public CoinServiceImpl(CoinRepository coinRepository, MongoTemplate mongoTemplate) {
         this.coinRepository = coinRepository;
+        this.mongoTemplate = mongoTemplate;
     }
 
     /**
@@ -105,14 +122,78 @@ public class CoinServiceImpl implements CoinService {
     }
 
     /**
-     * Deletes a coin from the master list.
+     * Deletes a coin from the master list only when no other collection refers
+     * to it. Dependent records are never removed automatically.
      *
      * @param id coin symbol
      */
     @Override
     public void delete(String id) {
         Coin coin = findCoin(id);
+        String symbol = coin.getId();
+        List<String> references = findReferences(symbol);
+
+        if (!references.isEmpty()) {
+            throw new ResourceInUseException(
+                    "Coin '" + symbol + "' cannot be deleted because it is referenced by "
+                            + String.join(", ", references));
+        }
+
         coinRepository.delete(coin);
+    }
+
+    /**
+     * Collects the collections that still reference the supplied coin symbol.
+     *
+     * @param symbol normalized coin symbol
+     * @return names of referencing collections, empty when deletion is safe
+     */
+    private List<String> findReferences(String symbol) {
+        List<String> references = new ArrayList<>();
+
+        if (hasCoinIdReference(HOLDINGS_COLLECTION, symbol)) {
+            references.add(HOLDINGS_COLLECTION);
+        }
+        if (hasCoinIdReference(PRICES_COLLECTION, symbol)) {
+            references.add(PRICES_COLLECTION);
+        }
+        if (hasCoinIdReference(PRICE_HISTORY_COLLECTION, symbol)) {
+            references.add(PRICE_HISTORY_COLLECTION);
+        }
+        if (hasCoinIdReference(ALERTS_COLLECTION, symbol)) {
+            references.add(ALERTS_COLLECTION);
+        }
+        if (hasCoinIdReference(TRANSACTIONS_COLLECTION, symbol)) {
+            references.add(TRANSACTIONS_COLLECTION);
+        }
+        if (hasWatchlistReference(symbol)) {
+            references.add(WATCHLISTS_COLLECTION);
+        }
+
+        return references;
+    }
+
+    /**
+     * Checks a collection whose documents carry a single {@code coinId} field.
+     *
+     * @param collection MongoDB collection name
+     * @param symbol     normalized coin symbol
+     * @return true when at least one document references the symbol
+     */
+    private boolean hasCoinIdReference(String collection, String symbol) {
+        Query query = Query.query(Criteria.where("coinId").is(symbol));
+        return mongoTemplate.count(query, collection) > 0;
+    }
+
+    /**
+     * Checks the watchlist collection, where coin symbols live in an array.
+     *
+     * @param symbol normalized coin symbol
+     * @return true when at least one watchlist contains the symbol
+     */
+    private boolean hasWatchlistReference(String symbol) {
+        Query query = Query.query(Criteria.where("coinIds").is(symbol));
+        return mongoTemplate.count(query, WATCHLISTS_COLLECTION) > 0;
     }
 
     /**

@@ -3,6 +3,7 @@ package com.example.cryptotracker.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,15 +13,20 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 
 import com.example.cryptotracker.dto.request.CoinCreateRequest;
 import com.example.cryptotracker.dto.request.CoinUpdateRequest;
 import com.example.cryptotracker.dto.response.CoinResponse;
 import com.example.cryptotracker.exception.DuplicateResourceException;
+import com.example.cryptotracker.exception.ResourceInUseException;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.model.Coin;
 import com.example.cryptotracker.repository.CoinRepository;
@@ -41,6 +47,9 @@ class CoinServiceTest {
 
     @Mock
     private CoinRepository coinRepository;
+
+    @Mock
+    private MongoTemplate mongoTemplate;
 
     @InjectMocks
     private CoinServiceImpl coinService;
@@ -147,16 +156,61 @@ class CoinServiceTest {
     }
 
     /**
-     * Verifies deletion of an existing coin.
+     * Verifies deletion of a coin that has no dependent records.
      */
     @Test
-    void deleteRemovesCoin() {
+    void deleteRemovesCoinWhenNoReferencesExist() {
         Coin stored = coin("ADA", "Cardano");
         when(coinRepository.findById("ADA")).thenReturn(Optional.of(stored));
+        when(mongoTemplate.count(any(Query.class), anyString())).thenReturn(0L);
 
         coinService.delete("ADA");
 
         verify(coinRepository).delete(stored);
+    }
+
+    /**
+     * Verifies that deletion is blocked when another collection references the
+     * coin and that the dependent records are left untouched.
+     *
+     * @param collection referencing collection name
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "holdings",
+            "prices",
+            "price_history",
+            "alerts",
+            "transactions",
+            "watchlists"
+    })
+    void deleteRejectsCoinReferencedByOtherCollections(String collection) {
+        Coin stored = coin("BTC", "Bitcoin");
+        when(coinRepository.findById("BTC")).thenReturn(Optional.of(stored));
+        when(mongoTemplate.count(any(Query.class), anyString()))
+                .thenAnswer(invocation -> collection.equals(invocation.getArgument(1)) ? 1L : 0L);
+
+        assertThatThrownBy(() -> coinService.delete("BTC"))
+                .isInstanceOf(ResourceInUseException.class)
+                .hasMessageContaining("BTC")
+                .hasMessageContaining(collection);
+
+        verify(coinRepository, never()).delete(any(Coin.class));
+    }
+
+    /**
+     * Verifies that deleting a missing coin reports not-found before any
+     * reference checks run.
+     */
+    @Test
+    void deleteThrowsWhenCoinIsMissing() {
+        when(coinRepository.findById("XRP")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> coinService.delete("XRP"))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("XRP");
+
+        verify(coinRepository, never()).delete(any(Coin.class));
     }
 
     /**
