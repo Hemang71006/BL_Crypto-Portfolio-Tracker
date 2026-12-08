@@ -59,6 +59,20 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles attempts to delete a resource that other records still reference.
+     *
+     * @param exception the domain exception
+     * @param request   current HTTP request
+     * @return a 409 response explaining the blocking references
+     */
+    @ExceptionHandler(ResourceInUseException.class)
+    public ResponseEntity<ErrorResponse> handleResourceInUse(
+            ResourceInUseException exception,
+            HttpServletRequest request) {
+        return buildResponse(HttpStatus.CONFLICT, exception.getMessage(), request, null);
+    }
+
+    /**
      * Handles a duplicate-key error raised by MongoDB's unique index.
      * This is a safety net for concurrent requests that pass the pre-check.
      *
