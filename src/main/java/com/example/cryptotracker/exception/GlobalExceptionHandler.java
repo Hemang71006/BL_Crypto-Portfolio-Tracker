@@ -11,6 +11,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import com.example.cryptotracker.dto.response.ErrorResponse;
 
@@ -141,6 +142,38 @@ public class GlobalExceptionHandler {
                 "Request body is missing or malformed",
                 request,
                 null);
+    }
+
+    /**
+     * Handles invalid request parameter values such as a malformed date.
+     *
+     * @param exception the binding exception
+     * @param request   current HTTP request
+     * @return a 400 response identifying the invalid parameter
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException exception,
+            HttpServletRequest request) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                "Invalid value for parameter '" + exception.getName() + "'",
+                request,
+                null);
+    }
+
+    /**
+     * Handles business-level argument errors such as an inverted date range.
+     *
+     * @param exception the argument exception
+     * @param request   current HTTP request
+     * @return a 400 response with a descriptive message
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalArgument(
+            IllegalArgumentException exception,
+            HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, exception.getMessage(), request, null);
     }
 
     /**

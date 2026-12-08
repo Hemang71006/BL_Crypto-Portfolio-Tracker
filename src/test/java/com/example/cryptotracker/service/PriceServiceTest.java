@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,11 +19,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.example.cryptotracker.dto.request.PriceUpsertRequest;
+import com.example.cryptotracker.dto.response.PriceHistoryResponse;
 import com.example.cryptotracker.dto.response.PriceResponse;
 import com.example.cryptotracker.exception.ResourceNotFoundException;
 import com.example.cryptotracker.model.CoinPrice;
+import com.example.cryptotracker.model.PriceHistory;
 import com.example.cryptotracker.repository.CoinPriceRepository;
 import com.example.cryptotracker.repository.CoinRepository;
+import com.example.cryptotracker.repository.PriceHistoryRepository;
 import com.example.cryptotracker.service.impl.PriceServiceImpl;
 
 /**
@@ -43,6 +47,9 @@ class PriceServiceTest {
 
     @Mock
     private CoinRepository coinRepository;
+
+    @Mock
+    private PriceHistoryRepository priceHistoryRepository;
 
     @InjectMocks
     private PriceServiceImpl priceService;
@@ -145,5 +152,93 @@ class PriceServiceTest {
         when(coinPriceRepository.findAllByOrderByCoinIdAsc()).thenReturn(List.of());
 
         assertThat(priceService.getAll()).isEmpty();
+    }
+
+    /**
+     * Verifies that full history is mapped and returned newest first.
+     */
+    @Test
+    void getHistoryReturnsSamplesForExistingCoin() {
+        when(coinRepository.existsById("BTC")).thenReturn(true);
+        when(priceHistoryRepository.findByCoinIdOrderByRecordedAtDesc("BTC"))
+                .thenReturn(List.of(history("BTC", "2026-03-01T00:00:00", "45500")));
+
+        List<PriceHistoryResponse> response = priceService.getHistory("btc", null, null);
+
+        assertThat(response).hasSize(1);
+        assertThat(response.get(0).coinId()).isEqualTo("BTC");
+        assertThat(response.get(0).price()).isEqualByComparingTo("45500");
+    }
+
+    /**
+     * Verifies that a bounded query delegates to the range repository method.
+     */
+    @Test
+    void getHistoryUsesInclusiveRangeWhenBoundsAreSupplied() {
+        LocalDateTime from = LocalDateTime.of(2026, 1, 1, 0, 0);
+        LocalDateTime to = LocalDateTime.of(2026, 2, 1, 0, 0);
+        when(coinRepository.existsById("ETH")).thenReturn(true);
+        when(priceHistoryRepository
+                .findByCoinIdAndRecordedAtGreaterThanEqualAndRecordedAtLessThanEqualOrderByRecordedAtAsc(
+                        "ETH", from, to))
+                .thenReturn(List.of(history("ETH", "2026-01-01T00:00:00", "2250")));
+
+        assertThat(priceService.getHistory("ETH", from, to))
+                .singleElement()
+                .extracting(PriceHistoryResponse::price)
+                .satisfies(price -> assertThat(price).isEqualByComparingTo("2250.00"));
+    }
+
+    /**
+     * Verifies that an inverted range is rejected.
+     */
+    @Test
+    void getHistoryRejectsInvertedRange() {
+        LocalDateTime from = LocalDateTime.of(2026, 3, 1, 0, 0);
+        LocalDateTime to = LocalDateTime.of(2026, 1, 1, 0, 0);
+
+        assertThatThrownBy(() -> priceService.getHistory("BTC", from, to))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("'from' must not be after 'to'");
+    }
+
+    /**
+     * Verifies that supplying only one bound is rejected.
+     */
+    @Test
+    void getHistoryRejectsPartialRange() {
+        assertThatThrownBy(() -> priceService.getHistory(
+                "BTC", LocalDateTime.of(2026, 1, 1, 0, 0), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Both 'from' and 'to'");
+    }
+
+    /**
+     * Verifies that history for an unknown coin reports not-found.
+     */
+    @Test
+    void getHistoryRejectsUnknownCoin() {
+        when(coinRepository.existsById("DOGE")).thenReturn(false);
+
+        assertThatThrownBy(() -> priceService.getHistory("DOGE", null, null))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("DOGE");
+    }
+
+    /**
+     * Builds a historical price sample for tests.
+     *
+     * @param coinId     coin symbol
+     * @param recordedAt ISO timestamp
+     * @param price      price text
+     * @return historical sample
+     */
+    private PriceHistory history(String coinId, String recordedAt, String price) {
+        return new PriceHistory(
+                coinId,
+                new BigDecimal(price),
+                "USD",
+                LocalDateTime.parse(recordedAt),
+                "SEED");
     }
 }

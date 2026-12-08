@@ -1,8 +1,10 @@
 package com.example.cryptotracker.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import com.example.cryptotracker.dto.request.PriceUpsertRequest;
+import com.example.cryptotracker.dto.response.PriceHistoryResponse;
 import com.example.cryptotracker.dto.response.PriceResponse;
 
 /**
@@ -41,4 +43,16 @@ public interface PriceService {
      * @return sorted price list
      */
     List<PriceResponse> getAll();
+
+    /**
+     * Returns historical samples for a coin. When both bounds are supplied the
+     * result is restricted to the inclusive window, otherwise every sample is
+     * returned from newest to oldest.
+     *
+     * @param coinId coin symbol
+     * @param from   optional inclusive start instant
+     * @param to     optional inclusive end instant
+     * @return matching historical samples
+     */
+    List<PriceHistoryResponse> getHistory(String coinId, LocalDateTime from, LocalDateTime to);
 }
